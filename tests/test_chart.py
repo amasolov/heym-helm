@@ -343,6 +343,21 @@ CLUSTER = dict(
 
 
 class ClusterTests(unittest.TestCase):
+    def test_only_readiness_checks_database_connectivity(self):
+        docs = render(CLUSTER)
+        for kind, port in (("Deployment", "http"), ("StatefulSet", "api")):
+            with self.subTest(kind=kind):
+                workload = by_kind(docs, kind)[0]
+                container = workload["spec"]["template"]["spec"]["containers"][0]
+                ready = container["readinessProbe"]
+                self.assertEqual(
+                    ready["httpGet"],
+                    {"path": "/api/health?check=ready", "port": port},
+                )
+                self.assertGreater(ready["timeoutSeconds"], 2)
+                for name in ("startupProbe", "livenessProbe"):
+                    self.assertEqual(container[name]["httpGet"]["path"], "/api/health")
+
     def test_disabled_by_default_renders_no_workers_or_cluster_env(self):
         docs = render(dict(secrets=dict(existingSecret="test")))
         self.assertFalse(by_kind(docs, "StatefulSet"))
